@@ -1,7 +1,7 @@
 /**
  * Author: luoqi
  * Created Date: 2026-09-01 18:22:59
- * Last Modified: 2026-09-02 17:49:30
+ * Last Modified: 2026-11-18 16:29:21
  * Modified By: luoqi at <**@****>
  * Copyright (c) 2026 <*****>
  * Description:
@@ -87,7 +87,8 @@ int qmq_push(Qmq *mq, const void *elem);
  * @param mq   Pointer to the Qmq instance.
  * @param elem Pointer to the element to copy in; must point to `elems` bytes.
  * @return 0 on success, -1 if arguments are invalid.
- * @note On a full queue the return is -1 and the lock is correctly released.
+ * @note When the queue is full the oldest element is discarded, the new one
+ *       is stored and 0 is returned.
  */
 int qmq_push_cover(Qmq *mq, const void *elem);
 
@@ -112,22 +113,23 @@ size_t qmq_count(const Qmq *mq);
  *        `name`, built on top of the generic runtime queue (@ref Qmq).
  *
  * Each QMQ_CREATE creates a single global queue instance: a file-scope
- * storage array `qmq_<name>_buf_[depth]` plus a handle `qmq_<name>_mq_`,
+ * storage array `qmq_<name>_buf_[depth]` plus a handle `qmq_<name>_`,
  * together with `static inline` typed accessors that operate on that global
  * instance. No external buffer or per-instance struct is needed.
  *
- * For `QMQ_CREATE(qrow, uint32_t, 16)` the following are produced:
+ * For `QMQ_CREATE(mq, uint32_t, 16)` the following are produced:
  *
- *  - Global storage: `static uint32_t qmq_qrow_buf_[16];` / `static Qmq qmq_qrow_mq_;`
- *  - `qrow_qmq_init(lock)`   — initialize; pass NULL to disable locking.
- *  - `qrow_qmq_push(&v)`     — enqueue, expects `uint32_t *`.
- *  - `qrow_qmq_pop(&out)`    — dequeue, writes `uint32_t`.
- *  - `qrow_qmq_count()`      — number of buffered elements.
- *  - `qrow_qmq_full()`       — true if full.
- *  - `qrow_qmq_empty()`      — true if empty.
+ *  - Global storage: `static uint32_t qmq_mq_buf_[16];` / `static Qmq qmq_mq_;`
+ *  - `qmq_mq_init(lock)`       — initialize; pass NULL to disable locking.
+ *  - `qmq_mq_push(v)`          — enqueue, takes a `uint32_t` by value.
+ *  - `qmq_mq_push_cover(v)`    — enqueue, overwriting the oldest element if full.
+ *  - `qmq_mq_pop(&out)`        — dequeue, writes `uint32_t`.
+ *  - `qmq_mq_count()`          — number of buffered elements.
+ *  - `qmq_mq_full()`           — non-zero if full.
+ *  - `qmq_mq_empty()`          — non-zero if empty.
  *
- * Naming rule: accessors are `name_qmq_init/push/pop/count/...`; storage is
- * `qmq_<name>_buf_` / `qmq_<name>_mq_`.
+ * Naming rule: accessors are `qmq_<name>_init/push/push_cover/pop/count/...`;
+ * storage is `qmq_<name>_buf_` / `qmq_<name>_`.
  *
  * Because the objects are `static` at file scope, every translation unit that
  * invokes QMQ_CREATE owns an independent queue. Type checking is enforced by
